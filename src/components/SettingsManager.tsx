@@ -120,11 +120,11 @@ export default function SettingsManager() {
         <div style={{ border: '1px solid var(--card-border)', padding: '1.5rem', borderRadius: '0.75rem', background: 'rgba(255,255,255,0.02)' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
             <div style={{ paddingRight: '1.5rem' }}>
-              <h3 style={{ fontWeight: '600', fontSize: '1.1rem' }}>🚚 Envíos a Domicilio</h3>
+              <h3 style={{ fontWeight: '600', fontSize: '1.1rem' }}>🚲 Entregas coordinadas en tándem</h3>
               <p style={{ fontSize: '0.875rem', color: 'var(--text-secondary)', marginTop: '0.25rem' }}>
                 {settings.isDeliveryActive 
-                  ? 'Habilitado: El bot pide dirección de entrega al cliente y coordina el reparto.'
-                  : 'Desactivado (Solo Retiro): El bot NO pide dirección ni menciona envíos; aclara que los pedidos son para retirar.'}
+                  ? 'Habilitado: El bot ofrece retiro o entrega a coordinar. Sólo pide domicilio si el cliente elige entrega.'
+                  : 'Desactivado: El bot ofrece únicamente retiro en el punto indicado abajo.'}
               </p>
             </div>
             <Switch 
@@ -135,9 +135,8 @@ export default function SettingsManager() {
           </div>
         </div>
 
-        {/* Modalidad Solo Retiro (Visible cuando los envíos están desactivados) */}
-        {!settings.isDeliveryActive && (
-          <div style={{ border: '1px solid #10b981', padding: '1.5rem', borderRadius: '0.75rem', background: 'rgba(16, 185, 129, 0.04)', display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+        {/* El punto de retiro sigue disponible cuando también hay entregas. */}
+        <div style={{ border: '1px solid #10b981', padding: '1.5rem', borderRadius: '0.75rem', background: 'rgba(16, 185, 129, 0.04)', display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
             <div>
               <h3 style={{ fontWeight: '600', fontSize: '1.1rem', marginBottom: '0.25rem', color: '#10b981' }}>📍 Dirección / Punto de Retiro</h3>
               <p style={{ fontSize: '0.875rem', color: 'var(--text-secondary)', marginBottom: '0.5rem' }}>
@@ -167,8 +166,7 @@ export default function SettingsManager() {
                 style={{ width: '100%', resize: 'vertical' }}
               />
             </div>
-          </div>
-        )}
+        </div>
 
         {/* Modo Vacaciones */}
         <div style={{ border: '1px solid var(--card-border)', padding: '1.5rem', borderRadius: '0.75rem', background: 'rgba(255,255,255,0.02)' }}>
@@ -198,18 +196,18 @@ export default function SettingsManager() {
           </div>
         </div>
 
-        {/* Información de Reparto (Solo visible cuando los envíos están habilitados) */}
+        {/* Información de reparto opcional para coordinar las entregas. */}
         {settings.isDeliveryActive && (
           <div style={{ border: '1px solid var(--card-border)', padding: '1.5rem', borderRadius: '0.75rem', background: 'rgba(255,255,255,0.02)' }}>
-            <h3 style={{ fontWeight: '600', fontSize: '1.1rem', marginBottom: '0.25rem' }}>🚚 Información de Reparto / Horarios</h3>
+            <h3 style={{ fontWeight: '600', fontSize: '1.1rem', marginBottom: '0.25rem' }}>🚲 Información para coordinar entregas</h3>
             <p style={{ fontSize: '0.875rem', color: 'var(--text-secondary)', marginBottom: '0.5rem' }}>
-              Este texto le servirá al agente para saber responder cuando pregunten cuándo se entrega o a qué hora reparten a domicilio.
+              Opcional. Indicá zonas o franjas confirmadas; si está vacío, el bot dirá que la entrega se coordina por WhatsApp.
             </p>
             <textarea 
               className="input-field"
               value={settings.deliveryDaysInfo || ''}
               onChange={(e: any) => setSettings({ ...settings, deliveryDaysInfo: e.target.value })}
-              placeholder="Ej: Repartimos los Viernes y Sábados por la tarde..."
+              placeholder="Ej: Coordinamos entregas por WhatsApp..."
               rows={4}
               style={{ width: '100%', resize: 'vertical' }}
             />
