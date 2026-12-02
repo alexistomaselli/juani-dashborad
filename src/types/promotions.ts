@@ -7,7 +7,7 @@ export interface PromotionOrder {
   confirmed: number; pending: number; order_status: string; ordered_at: string; historical: boolean;
 }
 export interface Participant {
-  id: string; customer_id: string; customer_name: string; confirmed: number; pending: number;
+  id: string; customer_id: string; customer_name: string; participating: boolean; confirmed: number; pending: number;
   completed_at: string | null; completion_rank: number | null; benefit: 'PRIZE' | 'DISCOUNT' | null;
   benefit_status: 'PENDING' | 'USED' | 'REVIEW' | null; prize_slot: number | null;
   used_order_id: string | null; used_at: string | null; keychain_delivered_at: string | null;

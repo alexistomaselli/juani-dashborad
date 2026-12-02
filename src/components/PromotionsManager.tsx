@@ -116,9 +116,9 @@ export default function PromotionsManager() {
         <span className={styles.rule}>1 pack = 1 porción</span>
       </div>
       <div className={styles.stats}>
-        <Stat value={data.participants.filter(p => accumulated(p) > 0).length} label="Participantes" />
-        <Stat value={data.participants.filter(p => accumulated(p) >= promo.target).length} label="Llavero completo" />
-        <Stat value={data.participants.filter(p => accumulated(p) > 0 && accumulated(p) < promo.target).length} label="En progreso" />
+        <Stat value={data.participants.filter(p => p.participating).length} label="Participantes" />
+        <Stat value={data.participants.filter(p => p.participating && accumulated(p) >= promo.target).length} label="Llavero completo" />
+        <Stat value={data.participants.filter(p => p.participating && accumulated(p) > 0 && accumulated(p) < promo.target).length} label="En progreso" />
         <Stat value={data.participants.filter(p => p.benefit === 'PRIZE' && p.benefit_status === 'PENDING' && p.confirmed < promo.target).length} label="Premio reservado" />
         <Stat value={data.participants.filter(p => p.benefit === 'PRIZE' && p.benefit_status === 'PENDING' && p.confirmed >= promo.target).length} label="Premio asegurado" />
         <Stat value={data.participants.filter(p => p.benefit === 'DISCOUNT' && p.benefit_status === 'USED').length} label="Descuentos utilizados" />
@@ -150,16 +150,26 @@ function NewPromotion({ busy, onCreate, onCancel }: { busy: boolean; onCreate: (
     <h2>Nueva promoción por packs</h2><label>Nombre<input name="name" required maxLength={120} /></label>
     <div className={styles.formGrid}><label>Inicio<input name="start" type="date" required defaultValue={today()} /></label><label>Fin opcional<input name="end" type="date" /></label></div>
     <div className={styles.formGrid}><label>Packs para completar<input name="target" type="number" min="1" max="100" defaultValue="6" required /></label><label>Cantidad de premios distintos<input name="prizes" type="number" min="0" max="100" defaultValue="5" required /></label><label>Descuento posterior (%)<input name="discount" type="number" min="1" max="100" defaultValue="10" required /></label></div>
-    <p>Se crea en borrador. Todos los packs de productos activos participan; las porciones suman al registrar el pedido y la entrega asegura el lugar para premio.</p>
+    <p>Se crea en borrador. Sólo los clientes marcados como participantes suman packs desde el registro del pedido.</p>
     <div className={styles.actions}><button disabled={busy}>Crear borrador</button><button type="button" className="secondary" onClick={onCancel}>Cancelar</button></div>
   </form>;
 }
 
 export function Participants({ data, busy, run }: { data: PromotionDashboard; busy: boolean; run: Run }) {
   const [search, setSearch] = useState(''); const [filter, setFilter] = useState('all'); const [expanded, setExpanded] = useState<string | null>(null);
+  const [customerSearch, setCustomerSearch] = useState('');
+  const [matches, setMatches] = useState<{ id: string; name: string }[]>([]);
   const promo = data.campaign;
-  const people = data.participants.filter(p => p.customer_name.toLowerCase().includes(search.toLowerCase()) && (
-    filter === 'all' || (filter === 'progress' && accumulated(p) > 0 && accumulated(p) < promo.target) ||
+  useEffect(() => {
+    if (customerSearch.trim().length < 2) return;
+    const timer = setTimeout(async () => {
+      const { data: customers } = await supabase.from('Customer').select('id,name').ilike('name', `%${customerSearch.trim()}%`).limit(10);
+      setMatches((customers ?? []) as { id: string; name: string }[]);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [customerSearch]);
+  const people = data.participants.filter(p => p.customer_name.toLowerCase().includes(search.toLowerCase()) && (p.participating || filter === 'excluded') && (
+    (filter === 'all' && p.participating) || (filter === 'excluded' && !p.participating) || (filter === 'progress' && p.participating && accumulated(p) > 0 && accumulated(p) < promo.target) ||
     (filter === 'completed' && accumulated(p) >= promo.target) ||
     (filter === 'reserved' && p.benefit === 'PRIZE' && p.benefit_status === 'PENDING' && p.confirmed < promo.target) ||
     (filter === 'secured' && p.benefit === 'PRIZE' && p.benefit_status === 'PENDING' && p.confirmed >= promo.target) ||
@@ -170,11 +180,19 @@ export function Participants({ data, busy, run }: { data: PromotionDashboard; bu
     (filter === 'notify' && p.benefit === 'PRIZE' && !!p.promotion_notice_at && !p.promotion_notified_at) ||
     (filter === 'review' && (p.benefit_status === 'REVIEW' || p.pieces_delivered > accumulated(p)))));
   return <>
-    <div className={styles.filters}><label className={styles.search}><Search size={16} /><input placeholder="Buscar cliente" aria-label="Buscar participante" value={search} onChange={e => setSearch(e.target.value)} /></label><select aria-label="Filtrar participantes" value={filter} onChange={e => setFilter(e.target.value)}><option value="all">Todos</option><option value="progress">En progreso</option><option value="completed">Completaron</option><option value="reserved">Premio reservado</option><option value="secured">Premio asegurado</option><option value="prizeUsed">Premio entregado</option><option value="discount">Descuento disponible</option><option value="discountUsed">Descuento utilizado</option><option value="waiting">En espera de premio</option><option value="notify">Avisar pase a premio</option><option value="review">Revisar</option></select></div>
+    <div className={styles.filters}><label className={styles.search}><Search size={16} /><input placeholder="Buscar cliente" aria-label="Buscar participante" value={search} onChange={e => setSearch(e.target.value)} /></label><select aria-label="Filtrar participantes" value={filter} onChange={e => setFilter(e.target.value)}><option value="all">Participan</option><option value="excluded">Sin llavero / excluidos</option><option value="progress">En progreso</option><option value="completed">Completaron</option><option value="reserved">Premio reservado</option><option value="secured">Premio asegurado</option><option value="prizeUsed">Premio entregado</option><option value="discount">Descuento disponible</option><option value="discountUsed">Descuento utilizado</option><option value="waiting">En espera de premio</option><option value="notify">Avisar pase a premio</option><option value="review">Revisar</option></select></div>
+    <div className="card">
+      <h3>Participación en la promo</h3>
+      <p>Buscá un cliente registrado y activá su participación. Sus pedidos nuevos sumarán porciones; los anteriores sin registrar en la promo no se incorporan.</p>
+      <input aria-label="Buscar cliente para agregar a la promoción" placeholder="Nombre del cliente" value={customerSearch} onChange={e => setCustomerSearch(e.target.value)} />
+      {customerSearch.trim().length >= 2 && matches.filter(c => !data.participants.some(p => p.customer_id === c.id && p.participating)).map(c =>
+        <div key={c.id} className={styles.actions}><span>{c.name}</span><button className="secondary" disabled={busy} onClick={() => void run('promo_set_participation', { p_campaign: promo.id, p_customer: c.id, p_enabled: true })}>Marcar como participante</button></div>
+      )}
+    </div>
     <p className={styles.explanation}>Todas las porciones suman desde el registro. Naranja: pedidos entregados; ámbar: pendientes de entrega. Las porciones físicas se registran por separado.</p>
     {people.length === 0 && <div className="card">Todavía no hay participantes para este filtro.</div>}
     {people.map(p => <article key={p.id} className={`card ${styles.participant}`}>
-      <div className={styles.personRow}><PizzaProgress confirmed={Math.min(p.confirmed, promo.target)} pending={p.pending} target={promo.target} /><div className={styles.personName}><h3>{p.customer_name}</h3><span>{accumulated(p)}/{promo.target} acumuladas · {p.confirmed} entregadas · {p.pending} pendientes</span><p>{accumulated(p) >= promo.target ? `Completó · posición ${p.completion_rank ?? '—'}` : `Faltan ${promo.target - accumulated(p)} porciones`}</p></div><span className={`${styles.badge} ${p.benefit_status === 'REVIEW' ? styles.error : ''}`}>{benefitLabel(p, promo)}{waiting(p, data) && ' · En espera de premio'}</span><button className="secondary" onClick={() => setExpanded(expanded === p.id ? null : p.id)}>{expanded === p.id ? 'Cerrar' : 'Ver detalle'}</button></div>
+      <div className={styles.personRow}><PizzaProgress confirmed={Math.min(p.confirmed, promo.target)} pending={p.pending} target={promo.target} /><div className={styles.personName}><h3>{p.customer_name}</h3><span>{accumulated(p)}/{promo.target} acumuladas · {p.confirmed} entregadas · {p.pending} pendientes</span><p>{accumulated(p) >= promo.target ? `Completó · posición ${p.completion_rank ?? '—'}` : `Faltan ${promo.target - accumulated(p)} porciones`}</p></div><span className={`${styles.badge} ${p.benefit_status === 'REVIEW' ? styles.error : ''}`}>{p.participating ? benefitLabel(p, promo) : 'No participa'}{p.participating && waiting(p, data) && ' · En espera de premio'}</span><button className="secondary" disabled={busy} onClick={() => void run('promo_set_participation', { p_campaign: promo.id, p_customer: p.customer_id, p_enabled: !p.participating })}>{p.participating ? 'Quitar de la promo' : 'Volver a incluir'}</button><button className="secondary" onClick={() => setExpanded(expanded === p.id ? null : p.id)}>{expanded === p.id ? 'Cerrar' : 'Ver detalle'}</button></div>
       {p.benefit === 'PRIZE' && p.promotion_notice_at && !p.promotion_notified_at && <p className={styles.notice}>Pasó de descuento a premio: contactá al cliente para avisarle. <button className="secondary" disabled={busy} onClick={() => void run('promo_acknowledge_promotion', { p_participant: p.id })}>Ya le avisé</button></p>}
       {expanded === p.id && <div className={styles.personDetail}>
         <p>Llavero {p.keychain_delivered_at ? `entregado ${time(p.keychain_delivered_at)}` : 'pendiente de entregar'} · {p.pieces_delivered} porciones físicas entregadas</p>
