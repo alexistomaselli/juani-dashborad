@@ -129,8 +129,8 @@ export default function PromotionsManager() {
       {promo.status === 'DRAFT' && <p className={styles.notice}>Esta promoción todavía no suma compras. Revisá la vista previa en Configuración y activala cuando esté correcta.</p>}
       {tab === 'participants' && <Participants data={data} busy={busy} run={run} />}
       {tab === 'prizes' && <>
-        <p className={styles.explanation}>{promo.prize_limit - data.participants.filter(p => p.prize_slot !== null).length} lugares para premio sin asignar · {data.participants.filter(p => p.benefit === 'PRIZE' && p.benefit_status === 'PENDING').length} clientes con derecho a premio pendiente de elegir. Eligen cuando vienen a buscarlo.</p>
-        <div className={styles.grid}>{data.prizes.map(prize => <PrizeCard key={`${prize.id}:${prize.name}:${prize.image_url}:${prize.delivered_at}`} prize={prize} participants={data.participants} target={promo.target} run={run} busy={busy} />)}</div>
+        <p className={styles.explanation}>{promo.prize_limit - data.participants.filter(p => p.prize_slot !== null).length} lugares para premio sin asignar · {data.participants.filter(p => p.benefit === 'PRIZE' && p.benefit_status === 'PENDING').length} clientes con derecho a premio pendiente de entregar. Pueden elegirlo antes de retirarlo.</p>
+        <div className={styles.grid}>{data.prizes.map(prize => <PrizeCard key={`${prize.id}:${prize.name}:${prize.image_url}:${prize.participant_id}:${prize.delivered_at}`} prize={prize} participants={data.participants} assignedParticipantIds={data.prizes.flatMap(item => item.participant_id ? [item.participant_id] : [])} target={promo.target} run={run} busy={busy} />)}</div>
         <h3>Descuentos de próxima compra</h3><p className={styles.explanation}>Se aplican automáticamente al registrar la próxima compra pendiente de pago. Para compras ya registradas, podés aplicarlos desde aquí antes de cobrarlas o entregarlas. No se aplican al pedido que completó las porciones.</p>
         {data.participants.filter(p => p.benefit === 'DISCOUNT').map(p => <DiscountCard key={`${p.id}:${p.benefit_status}`} participant={p} promo={promo} run={run} busy={busy} />)}
         {!data.participants.some(p => p.benefit === 'DISCOUNT') && <p>Todavía no hay descuentos asignados.</p>}
@@ -214,17 +214,23 @@ function PhysicalDelivery({ participant: p, target, run, busy }: { participant: 
   </form>;
 }
 
-export function PrizeCard({ prize, participants, target, run, busy }: { prize: Prize; participants: Participant[]; target: number; run: Run; busy: boolean }) {
+export function PrizeCard({ prize, participants, assignedParticipantIds, target, run, busy }: { prize: Prize; participants: Participant[]; assignedParticipantIds: string[]; target: number; run: Run; busy: boolean }) {
   const [editing, setEditing] = useState(false); const [chosen, setChosen] = useState('');
-  const eligible = participants.filter(p => p.benefit === 'PRIZE' && p.benefit_status === 'PENDING' && p.confirmed >= target);
+  const eligible = participants.filter(p => p.participating && p.benefit === 'PRIZE' && p.benefit_status === 'PENDING' && p.confirmed >= target && !assignedParticipantIds.includes(p.id));
   return <article className={`card ${styles.prize}`}>
     {prize.image_url ? <Image src={prize.image_url} alt={prize.name} width={480} height={240} unoptimized /> : <div className={styles.prizePlaceholder}><Gift size={42} /><span>Foto pendiente</span></div>}
-    <span className={styles.badge}>{prize.delivered_at ? 'Entregado' : 'Disponible'}</span><h3>{prize.name}</h3>
+    <span className={styles.badge}>{prize.delivered_at ? 'Entregado' : prize.participant_id ? 'Elegido · pendiente de entregar' : 'Disponible'}</span><h3>{prize.name}</h3>
     {prize.delivered_at ? <p>{prize.customer_name} · {time(prize.delivered_at)}</p> : <>
       <button className="secondary" onClick={() => setEditing(!editing)}>{editing ? 'Cerrar edición' : 'Nombre y foto'}</button>
       {editing && <form className={styles.form} onSubmit={async e => { e.preventDefault(); const f = new FormData(e.currentTarget); if (await run('promo_edit_prize', { p_prize: prize.id, p_name: String(f.get('name')), p_image: f.get('image') || null })) setEditing(false); }}><label>Nombre<input name="name" required maxLength={120} defaultValue={prize.name} /></label><label>URL de foto (HTTPS)<input name="image" type="url" pattern="https://.*" defaultValue={prize.image_url ?? ''} placeholder="https://…" /></label><button disabled={busy}>Guardar premio</button></form>}
-      <select aria-label={`Cliente que retira ${prize.name}`} value={chosen} onChange={e => setChosen(e.target.value)}><option value="">Elegir cliente al retirar</option>{eligible.map(p => <option key={p.id} value={p.id}>{p.customer_name}</option>)}</select>
-      <button disabled={busy || !chosen} onClick={() => { if (confirm(`¿Confirmás que entregaste ${prize.name} a ${eligible.find(p => p.id === chosen)?.customer_name}?`)) void run('promo_deliver_prize', { p_participant: chosen, p_prize: prize.id }); }}>Registrar premio entregado</button>
+      {prize.participant_id ? <>
+        <p>Elegido por {prize.customer_name}. Todavía no se registró la entrega.</p>
+        <button disabled={busy} onClick={() => { if (confirm(`¿Confirmás que entregaste ${prize.name} a ${prize.customer_name}?`)) void run('promo_deliver_prize', { p_participant: prize.participant_id, p_prize: prize.id }); }}>Registrar premio entregado</button>
+        <button className="secondary" disabled={busy} onClick={() => { if (confirm(`¿Liberar ${prize.name} reservado para ${prize.customer_name}?`)) void run('promo_unassign_prize', { p_prize: prize.id }); }}>Cambiar elección</button>
+      </> : <>
+        <select aria-label={`Cliente que elige ${prize.name}`} value={chosen} onChange={e => setChosen(e.target.value)}><option value="">Elegir cliente</option>{eligible.map(p => <option key={p.id} value={p.id}>{p.customer_name}</option>)}</select>
+        <button disabled={busy || !chosen} onClick={() => { if (confirm(`¿Reservar ${prize.name} para ${eligible.find(p => p.id === chosen)?.customer_name}?`)) void run('promo_assign_prize', { p_participant: chosen, p_prize: prize.id }); }}>Asignar premio elegido</button>
+      </>}
     </>}
   </article>;
 }
